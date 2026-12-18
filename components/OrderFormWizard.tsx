@@ -15,6 +15,7 @@ import { MATERIAL_OPTIONS } from '@/lib/constants'
 import { sweetAlert } from '@/lib/sweetalert'
 import { showToast } from '@/components/Toast'
 import { ledgerService } from '@/lib/ledgerService'
+import { getOrderNameOptions, OrderNameOptions } from '@/lib/orderNameOptions'
 
 interface OrderFormWizardProps {
   order?: Order | null
@@ -117,8 +118,8 @@ export default function OrderFormWizard({ order, onClose, onSave }: OrderFormWiz
 
   // Removed showNumberPad, showTextPad, showSelectList, showDatePicker, currentInput
   // All inputs are now always visible inline
-  const [partyNames, setPartyNames] = useState<string[]>([])
-  const [siteNames, setSiteNames] = useState<string[]>([])
+  const [partyNames, setPartyNames] = useState<OrderNameOptions>({ all: [], recent: [] })
+  const [siteNames, setSiteNames] = useState<OrderNameOptions>({ all: [], recent: [] })
   const [truckOwners, setTruckOwners] = useState<string[]>([])
   const [suppliers, setSuppliers] = useState<string[]>([])
   const [materials, setMaterials] = useState<string[]>([...MATERIAL_OPTIONS])
@@ -149,15 +150,31 @@ export default function OrderFormWizard({ order, onClose, onSave }: OrderFormWiz
 
   const loadOptions = async () => {
     try {
+      let knownParties: string[] = []
+      let knownSites: string[] = []
+      let remoteOrders: Order[] | undefined
+      const applyOrderNames = (orders: Order[]) => {
+        const now = new Date()
+        setPartyNames(getOrderNameOptions(orders, 'partyName', now, knownParties))
+        setSiteNames(getOrderNameOptions(orders, 'siteName', now, knownSites))
+      }
       const [parties, sites, owners, supplierList, allOrders] = await Promise.all([
         orderService.getUniquePartyNames(),
         orderService.getUniqueSiteNames(),
         orderService.getUniqueTruckOwners(),
         orderService.getUniqueSuppliers(),
-        orderService.getAllOrders(),
+        orderService.getAllOrders(undefined, {
+          onRemoteUpdate: (orders, source) => {
+            if (source === 'remote') {
+              remoteOrders = orders
+              applyOrderNames(orders)
+            }
+          },
+        }),
       ])
-      setPartyNames(parties)
-      setSiteNames(sites)
+      knownParties = parties
+      knownSites = sites
+      applyOrderNames(remoteOrders ?? allOrders)
       setTruckOwners(owners)
       setSuppliers(supplierList)
       const materialsFromOrders = Array.from(new Set<string>([
@@ -343,7 +360,9 @@ export default function OrderFormWizard({ order, onClose, onSave }: OrderFormWiz
       case 'partyName':
         return (
           <SelectList
-            options={partyNames}
+            key="partyName"
+            options={partyNames.all}
+            defaultOptions={partyNames.recent}
             value={formData.partyName}
             onChange={(val) => {
               setFormData({ ...formData, partyName: val })
@@ -353,7 +372,10 @@ export default function OrderFormWizard({ order, onClose, onSave }: OrderFormWiz
             label="Select Party Name"
             allowCustom={true}
             onCustomAdd={(val) => {
-              setPartyNames([...partyNames, val])
+              setPartyNames(prev => ({
+                all: [val, ...prev.all.filter(name => name !== val)],
+                recent: [val, ...prev.recent.filter(name => name !== val)],
+              }))
             }}
             inline={true}
           />
@@ -362,7 +384,9 @@ export default function OrderFormWizard({ order, onClose, onSave }: OrderFormWiz
       case 'siteName':
         return (
           <SelectList
-            options={siteNames}
+            key="siteName"
+            options={siteNames.all}
+            defaultOptions={siteNames.recent}
             value={formData.siteName}
             onChange={(val) => {
               setFormData({ ...formData, siteName: val })
@@ -372,7 +396,10 @@ export default function OrderFormWizard({ order, onClose, onSave }: OrderFormWiz
             label="Select Site Name"
             allowCustom={true}
             onCustomAdd={(val) => {
-              setSiteNames([...siteNames, val])
+              setSiteNames(prev => ({
+                all: [val, ...prev.all.filter(name => name !== val)],
+                recent: [val, ...prev.recent.filter(name => name !== val)],
+              }))
             }}
             inline={true}
           />

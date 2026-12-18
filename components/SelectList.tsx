@@ -5,6 +5,7 @@ import { useState } from 'react'
 
 interface SelectListProps {
   options: string[]
+  defaultOptions?: string[] // Optional subset shown until the user searches
   value: string
   onChange: (value: string) => void
   onClose: () => void
@@ -20,6 +21,7 @@ interface SelectListProps {
 
 export default function SelectList({
   options,
+  defaultOptions,
   value,
   onChange,
   onClose,
@@ -36,8 +38,9 @@ export default function SelectList({
   const [showCustomInput, setShowCustomInput] = useState(false)
   const [customValue, setCustomValue] = useState('')
 
-  const filteredOptions = options.filter(opt =>
-    opt.toLowerCase().includes(searchQuery.toLowerCase())
+  const query = searchQuery.trim().toLowerCase()
+  const filteredOptions = (query ? options : (defaultOptions ?? options)).filter(opt =>
+    opt.toLowerCase().includes(query)
   )
 
   const handleSelect = (option: string) => {
